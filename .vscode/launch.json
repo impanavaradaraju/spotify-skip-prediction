@@ -1,0 +1,13 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    { "name": "00 Inspect columns", "type": "debugpy", "request": "launch", "program": "${workspaceFolder}/scripts/00_inspect_data.py", "console": "integratedTerminal", "cwd": "${workspaceFolder}" },
+    { "name": "01 EDA", "type": "debugpy", "request": "launch", "program": "${workspaceFolder}/scripts/01_eda.py", "console": "integratedTerminal", "cwd": "${workspaceFolder}" },
+    { "name": "02 Main experiment (FAST)", "type": "debugpy", "request": "launch", "program": "${workspaceFolder}/scripts/02_main_experiment.py", "args": ["--fast"], "console": "integratedTerminal", "cwd": "${workspaceFolder}" },
+    { "name": "03 Learning curves (FAST)", "type": "debugpy", "request": "launch", "program": "${workspaceFolder}/scripts/03_learning_curves.py", "args": ["--fast"], "console": "integratedTerminal", "cwd": "${workspaceFolder}" },
+    { "name": "04 PCA (FAST)", "type": "debugpy", "request": "launch", "program": "${workspaceFolder}/scripts/04_pca_experiment.py", "args": ["--fast"], "console": "integratedTerminal", "cwd": "${workspaceFolder}" },
+    { "name": "05 Complexity curves (FAST)", "type": "debugpy", "request": "launch", "program": "${workspaceFolder}/scripts/05_complexity_curves.py", "args": ["--fast"], "console": "integratedTerminal", "cwd": "${workspaceFolder}" },
+    { "name": "Run ALL (FAST)", "type": "debugpy", "request": "launch", "program": "${workspaceFolder}/scripts/run_all.py", "args": ["--fast"], "console": "integratedTerminal", "cwd": "${workspaceFolder}" },
+    { "name": "Run ALL (FULL)", "type": "debugpy", "request": "launch", "program": "${workspaceFolder}/scripts/run_all.py", "console": "integratedTerminal", "cwd": "${workspaceFolder}" }
+  ]
+}
