@@ -1,10 +1,10 @@
-"""Preprocessing + model definitions."""
+#Preprocessing + model definitions
 import pandas as pd
 from sklearn.compose import ColumnTransformer
 from sklearn.discriminant_analysis import LinearDiscriminantAnalysis
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import accuracy_score, roc_auc_score
+from sklearn.metrics import accuracy_score, brier_score_loss, log_loss, roc_auc_score
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
@@ -47,3 +47,8 @@ def score(est, X, y):
     """Return (accuracy, roc_auc) using predicted probabilities."""
     p = est.predict_proba(X)[:, 1]
     return accuracy_score(y, p >= 0.5), roc_auc_score(y, p)
+
+def prob_metrics(y, p):
+    """Probability-quality metrics (lower is better): log loss and Brier score."""
+    return dict(test_logloss=log_loss(y, p, labels=[0, 1]),
+                test_brier=brier_score_loss(y, p))

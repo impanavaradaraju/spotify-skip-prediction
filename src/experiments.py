@@ -1,4 +1,4 @@
-"""All experiments. Each function takes `ctx` (see src/common.py) and writes CSVs + PNGs."""
+#All experiments. Each function takes `ctx` (see src/common.py) and writes CSVs + PNGs."""
 import joblib
 import matplotlib
 matplotlib.use("Agg")
@@ -18,8 +18,8 @@ from sklearn.preprocessing import StandardScaler
 from sklearn.tree import DecisionTreeClassifier
 
 import config as cfg
-from src.pipelines import (MODELS, NONPARAMETRIC, PARAMETRIC, make_pre, score,
-                           split_cols)
+from src.pipelines import (MODELS, NONPARAMETRIC, PARAMETRIC, make_pre, prob_metrics,
+                           score, split_cols)
 
 TARGET, SESSION = cfg.TARGET, cfg.SESSION
 
@@ -91,14 +91,19 @@ def run_main(ctx):
     print("\n== MAIN EXPERIMENT ==")
 
     maj = int(round(y_dev.mean()))
+    p_maj = np.full(len(y_te), y_dev.mean())          # constant probability
     rows.append(dict(feature_set="-", model="Majority", cv_auc=np.nan,
                      test_acc=accuracy_score(y_te, np.full_like(y_te, maj)),
-                     test_auc=0.5, best_params=""))
+                     test_auc=0.5, **prob_metrics(y_te, p_maj), best_params=""))
     prev = test["prev_skip_raw"].fillna(maj).values
+    # probabilistic version: P(skip | previous outcome), estimated on DEV only
+    rate = dev.groupby(dev["prev_skip_raw"].fillna(-1))[TARGET].mean()
+    p_prev = test["prev_skip_raw"].fillna(-1).map(rate).values
     rows.append(dict(feature_set="-", model="PrevTrackOutcome", cv_auc=np.nan,
                      test_acc=accuracy_score(y_te, prev),
-                     test_auc=roc_auc_score(y_te, prev), best_params=""))
-
+                     test_auc=roc_auc_score(y_te, prev),
+                     **prob_metrics(y_te, p_prev), best_params=""))
+    
     for fname, cols in fs.items():
         for mname, (factory, grid) in MODELS.items():
             print(f"  tuning {mname:7s} on '{fname}' ...", flush=True)
@@ -107,8 +112,10 @@ def run_main(ctx):
             gs.fit(dev[cols], y_dev, groups=groups)
             best[(fname, mname)] = gs.best_estimator_
             acc, auc = score(gs.best_estimator_, test[cols], y_te)  # test used ONCE
+            p = gs.best_estimator_.predict_proba(test[cols])[:, 1]
             rows.append(dict(feature_set=fname, model=mname, cv_auc=gs.best_score_,
-                             test_acc=acc, test_auc=auc, best_params=str(gs.best_params_)))
+                             test_acc=acc, test_auc=auc, **prob_metrics(y_te, p),
+                             best_params=str(gs.best_params_)))
     res = pd.DataFrame(rows)
     res.to_csv(ctx.tab / "main_results.csv", index=False)
     joblib.dump(best, ctx.mod / "best_models.joblib")
@@ -311,3 +318,37 @@ def complexity_curves(ctx):
                       "val_err_sd": va.std(1)}).to_csv(ctx.tab / f"complexity_{name}.csv",
                                                        index=False)
     _save(ctx.fig / "complexity_curves.png")
+
+
+# ----------------------------------------------------------------------------
+# WHERE DOES THE MODEL BEAT THE "REPEAT PREVIOUS OUTCOME" BASELINE?
+# ----------------------------------------------------------------------------
+def baseline_analysis(ctx):
+    test, y = ctx.test, ctx.test[TARGET].values
+    model = ctx.best[("all", "LogReg")]
+    pred = model.predict(test[ctx.fs["all"]])
+    prev = test["prev_skip_raw"]
+    base = prev.fillna(round(ctx.dev[TARGET].mean())).values
+    seg = np.select([prev.isna(), prev == 1], ["first track", "prev skipped"],
+                    "prev not skipped")
+    d = pd.DataFrame(dict(segment=seg, position=test[cfg.POSITION].values,
+                          model_ok=pred == y, base_ok=base == y))
+    print("\n== BASELINE ANALYSIS ==")
+    by_seg = d.groupby("segment").agg(n=("model_ok", "size"),
+                                      model_acc=("model_ok", "mean"),
+                                      baseline_acc=("base_ok", "mean"))
+    by_seg["gain"] = by_seg.model_acc - by_seg.baseline_acc
+    by_seg.to_csv(ctx.tab / "baseline_by_segment.csv")
+    print(by_seg.round(3))
+
+    d["case"] = np.select([d.model_ok & ~d.base_ok, ~d.model_ok & d.base_ok],
+                          ["model right, baseline wrong", "baseline right, model wrong"],
+                          "both same")
+    d.case.value_counts(normalize=True).to_csv(ctx.tab / "baseline_disagreements.csv")
+    print(d.case.value_counts(normalize=True).round(3))
+
+    d.groupby("position")[["model_ok", "base_ok"]].mean().plot(marker="o", figsize=(7, 4))
+    plt.ylabel("Test accuracy"); plt.xlabel("Session position")
+    plt.legend(["LogReg (all features)", "Repeat previous outcome"])
+    plt.title("Model vs previous-track baseline by session position")
+    _save(ctx.fig / "baseline_by_position.png")
