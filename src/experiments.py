@@ -155,7 +155,10 @@ def learning_curves(ctx):
                         if len(np.unique(y[idx])) < 2:
                             continue
                         m = clone(est).fit(X.iloc[idx], y[idx])
-                        tr_acc, tr_auc = score(m, X.iloc[idx], y[idx])
+                        # training error on <=5000 random training plays (kNN scoring
+                        # on ~100k training rows is O(n^2) and made the full run stall)
+                        sub = idx if len(idx) <= 5000 else rng.choice(idx, 5000, replace=False)
+                        tr_acc, tr_auc = score(m, X.iloc[sub], y[sub])
                         va_acc, va_auc = score(m, X.iloc[va], y[va])
                         rows.append(dict(feature_set=fname, model=mname, frac=f,
                                          n_train=len(idx), rep=rep, fold=fold,
@@ -287,9 +290,16 @@ def complexity_curves(ctx):
              ("kNN", "clf__n_neighbors", cfg.KNN_KS,
               lambda: KNeighborsClassifier(n_jobs=-1))]
     fig, axes = plt.subplots(1, 2, figsize=(10, 4))
+    # kNN prediction cost grows with n_train * n_eval, so its curve uses a random
+    # subsample of sessions (same seed every run); the Tree uses the full dev set
+    rng = np.random.default_rng(cfg.SEED)
+    sess = dev[SESSION].unique()
+    knn_sess = rng.choice(sess, min(len(sess), cfg.KNN_CURVE_SESSIONS), replace=False)
     for ax, (name, pname, vals, clf) in zip(axes, specs):
-        pipe = Pipeline([("pre", make_pre(dev, cols)), ("clf", clf())])
-        tr, va = validation_curve(pipe, dev[cols], y, param_name=pname, param_range=vals,
+        d = dev[dev[SESSION].isin(knn_sess)] if name == "kNN" else dev
+        y, groups = d[TARGET].values, d[SESSION].values
+        pipe = Pipeline([("pre", make_pre(d, cols)), ("clf", clf())])
+        tr, va = validation_curve(pipe, d[cols], y, param_name=pname, param_range=vals,
                                   groups=groups, cv=GroupKFold(cfg.N_FOLDS),
                                   scoring="accuracy", n_jobs=-1)
         ax.plot(vals, 1 - tr.mean(1), marker="o", label="train error")

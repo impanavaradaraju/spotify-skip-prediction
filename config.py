@@ -65,7 +65,7 @@ GRIDS = {
 # ---- Learning-curve settings ----
 LC_FEATURE_SETS = ["audio", "all"]          # add "context", "history" if time allows
 LC_FRACS = [0.02, 0.05, 0.1, 0.2, 0.4, 0.7, 1.0]
-LC_REPEATS = 3
+LC_REPEATS = 2
 LC_FRACS_FAST = [0.05, 0.1, 0.25, 0.5, 1.0]
 LC_REPEATS_FAST = 1
 
@@ -75,5 +75,6 @@ PCA_COMPONENTS = [2, 3, 5, 8, 12, 16, 24]
 # ---- Complexity curves ----
 TREE_DEPTHS = [1, 2, 3, 5, 8, 12, 16, 24]
 KNN_KS = [1, 3, 5, 15, 35, 75, 150]
+KNN_CURVE_SESSIONS = 3000   # kNN complexity curve uses this many dev sessions (speed)
 
 FAST_N_SESSIONS = 1500    # --fast uses this many sessions
