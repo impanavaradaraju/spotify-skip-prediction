@@ -1,4 +1,3 @@
-"""Shared setup for every script: args, data prep, output folders, saved models."""
 import argparse
 from types import SimpleNamespace
 

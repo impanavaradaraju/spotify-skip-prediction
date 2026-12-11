@@ -1,4 +1,3 @@
-#Run every step in order. Usage: python scripts/run_all.py [--fast] [--data path.csv]
 import subprocess
 import sys
 from pathlib import Path

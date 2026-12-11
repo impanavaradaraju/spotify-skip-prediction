@@ -1,4 +1,3 @@
-"""Loading, leakage-safe feature engineering, feature groups, session split."""
 import re
 from pathlib import Path
 
@@ -13,7 +12,6 @@ _FALSE = {"false", "f", "0", "no"}
 
 
 def _coerce_bool_like(df):
-    """Turn True/False (bool or string) columns into 0/1 ints."""
     for c in df.columns:
         s = df[c]
         if s.dtype == bool:
@@ -54,24 +52,22 @@ def load_raw(path=None, fast=False):
 
 
 def engineer(df):
-    """History features use ONLY earlier tracks of the same session (shift >= 1)."""
     df = df.copy()
     if "date" in df.columns:
         df["weekday"] = pd.to_datetime(df["date"], errors="coerce").dt.dayofweek
 
     g = df.groupby(cfg.SESSION)[cfg.TARGET]
-    df["prev_skip_raw"] = g.shift(1)                       # NaN on the first track
+    df["prev_skip_raw"] = g.shift(1)
     df["prev_skip"] = df["prev_skip_raw"].fillna(0)
     df["prev2_skip"] = g.shift(2).fillna(0)
     df["n_prev_tracks"] = g.cumcount()
-    df["n_prev_skips"] = g.cumsum() - df[cfg.TARGET]       # excludes current row
+    df["n_prev_skips"] = g.cumsum() - df[cfg.TARGET]
     df["prev_skip_rate"] = (df["n_prev_skips"] /
                             df["n_prev_tracks"].replace(0, np.nan)).fillna(0)
     df["last3_skip_rate"] = g.transform(
         lambda s: s.shift(1).rolling(3, min_periods=1).mean()).fillna(0)
     df["is_first_track"] = (df["n_prev_tracks"] == 0).astype(int)
 
-    # categorical-by-nature columns -> strings so they get one-hot encoded
     for c in cfg.FORCE_CATEGORICAL:
         if c in df.columns:
             df[c] = df[c].fillna("missing").astype(str)
@@ -79,7 +75,6 @@ def engineer(df):
 
 
 def get_feature_sets(df):
-    """Return ({name: [cols]}, report-dict). Unknown columns are NOT used (safe default)."""
     leaky = [c for c in df.columns if c != cfg.TARGET and
              any(re.search(p, c) for p in cfg.LEAKY_PATTERNS)]
     ok = lambda cands: [c for c in dict.fromkeys(cands)

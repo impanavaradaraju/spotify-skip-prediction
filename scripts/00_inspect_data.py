@@ -1,4 +1,3 @@
-"""Step 0 - run this FIRST. Shows every column and how the project classifies it."""
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))

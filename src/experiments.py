@@ -1,4 +1,3 @@
-#All experiments. Each function takes `ctx` (see src/common.py) and writes CSVs + PNGs."""
 import joblib
 import matplotlib
 matplotlib.use("Agg")
@@ -31,13 +30,9 @@ def _save(fig_path):
     print(f"  saved {fig_path}")
 
 
-# ----------------------------------------------------------------------------
-# EDA
-# ----------------------------------------------------------------------------
 def eda(ctx):
     df = ctx.df
     print("\n== EDA ==")
-    # class balance + skip rate by position / hour / previous outcome
     fig, ax = plt.subplots(1, 3, figsize=(14, 4))
     df.groupby(cfg.POSITION)[TARGET].mean().plot(marker="o", ax=ax[0])
     ax[0].set_title("Skip rate by session position"); ax[0].set_ylabel("P(skip_2)")
@@ -50,7 +45,6 @@ def eda(ctx):
     ax[2].set_xlabel("previous track skipped (0/1)")
     _save(ctx.fig / "eda_skip_rates.png")
 
-    # skip rate by categorical context columns (if present)
     cats = [c for c in ["context_type", "hist_user_behavior_reason_start", "reason_start",
                         "premium", "hist_user_behavior_is_shuffle", "shuffle"] if c in df]
     if cats:
@@ -60,7 +54,6 @@ def eda(ctx):
             a.set_title(f"Skip rate by {c}", fontsize=9)
         _save(ctx.fig / "eda_skip_by_context.png")
 
-    # audio correlation heatmap
     num, _ = split_cols(df, ctx.fs["audio"])
     corr = df[num].corr()
     corr.to_csv(ctx.tab / "audio_correlation.csv")
@@ -71,7 +64,6 @@ def eda(ctx):
     plt.colorbar(); plt.title("Audio feature correlations")
     _save(ctx.fig / "eda_audio_correlation.png")
 
-    # most correlated audio pairs (motivates PCA)
     pairs = (corr.where(np.triu(np.ones(corr.shape), 1).astype(bool)).stack()
              .rename("corr").reset_index())
     pairs["abs"] = pairs["corr"].abs()
@@ -79,9 +71,6 @@ def eda(ctx):
         ctx.tab / "audio_top_correlated_pairs.csv", index=False)
 
 
-# ----------------------------------------------------------------------------
-# MAIN EXPERIMENT: baselines + 4 models x 4 feature sets
-# ----------------------------------------------------------------------------
 def run_main(ctx):
     dev, test, fs = ctx.dev, ctx.test, ctx.fs
     y_dev, y_te = dev[TARGET].values, test[TARGET].values
@@ -91,12 +80,11 @@ def run_main(ctx):
     print("\n== MAIN EXPERIMENT ==")
 
     maj = int(round(y_dev.mean()))
-    p_maj = np.full(len(y_te), y_dev.mean())          # constant probability
+    p_maj = np.full(len(y_te), y_dev.mean())
     rows.append(dict(feature_set="-", model="Majority", cv_auc=np.nan,
                      test_acc=accuracy_score(y_te, np.full_like(y_te, maj)),
                      test_auc=0.5, **prob_metrics(y_te, p_maj), best_params=""))
     prev = test["prev_skip_raw"].fillna(maj).values
-    # probabilistic version: P(skip | previous outcome), estimated on DEV only
     rate = dev.groupby(dev["prev_skip_raw"].fillna(-1))[TARGET].mean()
     p_prev = test["prev_skip_raw"].fillna(-1).map(rate).values
     rows.append(dict(feature_set="-", model="PrevTrackOutcome", cv_auc=np.nan,
@@ -111,7 +99,7 @@ def run_main(ctx):
             gs = GridSearchCV(pipe, grid, cv=cv, scoring="roc_auc", n_jobs=-1)
             gs.fit(dev[cols], y_dev, groups=groups)
             best[(fname, mname)] = gs.best_estimator_
-            acc, auc = score(gs.best_estimator_, test[cols], y_te)  # test used ONCE
+            acc, auc = score(gs.best_estimator_, test[cols], y_te)
             p = gs.best_estimator_.predict_proba(test[cols])[:, 1]
             rows.append(dict(feature_set=fname, model=mname, cv_auc=gs.best_score_,
                              test_acc=acc, test_auc=auc, **prob_metrics(y_te, p),
@@ -137,9 +125,6 @@ def run_main(ctx):
     return best
 
 
-# ----------------------------------------------------------------------------
-# LEARNING CURVES: parametric vs nonparametric gap vs training size
-# ----------------------------------------------------------------------------
 def learning_curves(ctx):
     dev, fs, best = ctx.dev, ctx.fs, ctx.best
     fsets = cfg.LC_FEATURE_SETS
@@ -162,8 +147,6 @@ def learning_curves(ctx):
                         if len(np.unique(y[idx])) < 2:
                             continue
                         m = clone(est).fit(X.iloc[idx], y[idx])
-                        # training error on <=5000 random training plays (kNN scoring
-                        # on ~100k training rows is O(n^2) and made the full run stall)
                         sub = idx if len(idx) <= 5000 else rng.choice(idx, 5000, replace=False)
                         tr_acc, tr_auc = score(m, X.iloc[sub], y[sub])
                         va_acc, va_auc = score(m, X.iloc[va], y[va])
@@ -197,7 +180,6 @@ def learning_curves(ctx):
         axes[0][0].set_ylabel(label); axes[0][0].legend()
         _save(ctx.fig / f"learning_curves_{metric}.png")
 
-    # train vs validation accuracy (overfitting view)
     fig, axes = plt.subplots(1, len(MODELS), figsize=(4.5 * len(MODELS), 3.8), sharey=True)
     d_all = agg[agg.feature_set == "all"] if "all" in fsets else agg
     for ax, mname in zip(axes, MODELS):
@@ -208,7 +190,6 @@ def learning_curves(ctx):
     axes[0].set_ylabel("error rate"); axes[0].legend()
     _save(ctx.fig / "learning_curves_train_vs_val_error.png")
 
-    # parametric vs nonparametric gap
     plt.figure(figsize=(6, 4)); gap_rows = []
     for fname in fsets:
         d = agg[agg.feature_set == fname]
@@ -227,9 +208,6 @@ def learning_curves(ctx):
     pd.DataFrame(gap_rows).to_csv(ctx.tab / "gap_vs_sample_size.csv", index=False)
 
 
-# ----------------------------------------------------------------------------
-# PCA on audio features (LogReg and kNN)
-# ----------------------------------------------------------------------------
 def pca_experiment(ctx):
     dev, fs, best = ctx.dev, ctx.fs, ctx.best
     y, groups = dev[TARGET].values, dev[SESSION].values
@@ -284,9 +262,6 @@ def pca_experiment(ctx):
         _save(ctx.fig / f"pca_performance_{metric}.png")
 
 
-# ----------------------------------------------------------------------------
-# COMPLEXITY CURVES: train vs validation error for kNN (k) and Tree (depth)
-# ----------------------------------------------------------------------------
 def complexity_curves(ctx):
     dev, fs = ctx.dev, ctx.fs
     cols = fs["all"]
@@ -297,8 +272,6 @@ def complexity_curves(ctx):
              ("kNN", "clf__n_neighbors", cfg.KNN_KS,
               lambda: KNeighborsClassifier(n_jobs=-1))]
     fig, axes = plt.subplots(1, 2, figsize=(10, 4))
-    # kNN prediction cost grows with n_train * n_eval, so its curve uses a random
-    # subsample of sessions (same seed every run); the Tree uses the full dev set
     rng = np.random.default_rng(cfg.SEED)
     sess = dev[SESSION].unique()
     knn_sess = rng.choice(sess, min(len(sess), cfg.KNN_CURVE_SESSIONS), replace=False)
@@ -320,9 +293,6 @@ def complexity_curves(ctx):
     _save(ctx.fig / "complexity_curves.png")
 
 
-# ----------------------------------------------------------------------------
-# WHERE DOES THE MODEL BEAT THE "REPEAT PREVIOUS OUTCOME" BASELINE?
-# ----------------------------------------------------------------------------
 def baseline_analysis(ctx):
     test, y = ctx.test, ctx.test[TARGET].values
     model = ctx.best[("all", "LogReg")]

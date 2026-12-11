@@ -1,4 +1,3 @@
-#Preprocessing + model definitions
 import pandas as pd
 from sklearn.compose import ColumnTransformer
 from sklearn.discriminant_analysis import LinearDiscriminantAnalysis
@@ -44,11 +43,9 @@ def make_pre(df, cols):
 
 
 def score(est, X, y):
-    """Return (accuracy, roc_auc) using predicted probabilities."""
     p = est.predict_proba(X)[:, 1]
     return accuracy_score(y, p >= 0.5), roc_auc_score(y, p)
 
 def prob_metrics(y, p):
-    """Probability-quality metrics (lower is better): log loss and Brier score."""
     return dict(test_logloss=log_loss(y, p, labels=[0, 1]),
                 test_brier=brier_score_loss(y, p))

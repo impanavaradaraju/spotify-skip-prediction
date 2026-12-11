@@ -1,4 +1,3 @@
-"""Step 2 - baselines + LogReg/LDA/kNN/Tree on audio/context/history/all. Saves best models."""
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))

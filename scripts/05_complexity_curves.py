@@ -1,4 +1,3 @@
-"""Step 5 - train vs validation error vs tree depth / k for kNN."""
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))

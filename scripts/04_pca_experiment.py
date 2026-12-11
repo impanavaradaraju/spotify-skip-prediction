@@ -1,4 +1,3 @@
-"""Step 4 - PCA on audio features before LogReg and kNN (RQ 2)."""
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
