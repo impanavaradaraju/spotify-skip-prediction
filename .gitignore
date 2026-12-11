@@ -4,4 +4,8 @@ __pycache__/
 data/*.csv
 results/*
 !results/.gitkeep
+!results/full/
+results/full/*
+!results/full/figures/
+!results/full/tables/
 .ipynb_checkpoints/
